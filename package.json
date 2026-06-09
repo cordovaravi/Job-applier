@@ -1,0 +1,17 @@
+{
+  "name": "job-applier",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Auto job application app — Expo app + Node API + Python worker",
+  "workspaces": [
+    "apps/*",
+    "services/api",
+    "packages/*"
+  ],
+  "scripts": {
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "api": "npm --workspace services/api run dev",
+    "mobile": "npm --workspace apps/mobile run start"
+  }
+}

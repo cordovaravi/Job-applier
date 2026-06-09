@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Auto Job Applier",
+    "slug": "auto-job-applier",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "jobapplier",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#0B1220"
+    },
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.jobapplier.app" },
+    "android": { "package": "com.jobapplier.app" },
+    "web": { "bundler": "metro" },
+    "extra": {
+      "apiBaseUrl": "http://localhost:3000",
+      "firebase": {
+        "apiKey": "",
+        "authDomain": "",
+        "projectId": "",
+        "appId": ""
+      }
+    }
+  }
+}

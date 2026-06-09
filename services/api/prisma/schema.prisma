@@ -1,0 +1,137 @@
+// Prisma schema for the Auto Job Applier API.
+// The `ApplicationJob`-style queue lives in the `Application` table itself:
+// the Python worker claims rows with SELECT ... FOR UPDATE SKIP LOCKED.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ApplicationStatus {
+  QUEUED
+  RUNNING
+  SUBMITTED
+  NEEDS_HUMAN
+  FAILED
+}
+
+enum ApplyKind {
+  greenhouse
+  lever
+  generic
+  external
+}
+
+model User {
+  id            String   @id @default(cuid())
+  firebaseUid   String   @unique
+  phone         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  resumeProfile ResumeProfile?
+  applications  Application[]
+  credentials   SiteCredential[]
+  subscription  Subscription?
+  quota         UsageQuota?
+}
+
+model ResumeProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rawText         String   @db.Text
+  // Structured parse result (matches shared ResumeProfile shape).
+  parsed          Json
+  suggestedTitles String[]
+  needsOcr        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Cached job listing pulled from an aggregator/ATS provider.
+model Job {
+  id           String    @id @default(cuid())
+  source       String
+  externalId   String
+  title        String
+  company      String
+  location     String
+  country      String // "US" | "GB" | "CA"
+  salaryMinUsd Int?
+  salaryMaxUsd Int?
+  url          String
+  applyKind    ApplyKind @default(generic)
+  description  String?   @db.Text
+  postedAt     DateTime?
+  cachedAt     DateTime  @default(now())
+
+  applications Application[]
+
+  @@unique([source, externalId])
+  @@index([country, title])
+}
+
+model Application {
+  id            String            @id @default(cuid())
+  userId        String
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId         String
+  job           Job               @relation(fields: [jobId], references: [id])
+
+  status        ApplicationStatus @default(QUEUED)
+  attempts      Int               @default(0)
+  maxAttempts   Int               @default(3)
+  // Lease for the worker: when a row is claimed, leasedUntil is set in the
+  // future. Crashed jobs become reclaimable once the lease expires.
+  leasedUntil   DateTime?
+  screenshotUrl String?
+  failureReason String?
+  submittedAt   DateTime?
+
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  // One active application per (user, job) — makes apply idempotent.
+  @@unique([userId, jobId])
+  @@index([status, leasedUntil])
+}
+
+// Credentials the worker creates/saves for a third-party ATS account,
+// encrypted at rest with AES-256-GCM. The plaintext never leaves the worker
+// boundary and is never returned to the client.
+model SiteCredential {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  domain        String
+  username      String
+  // Encrypted blob: base64(iv).base64(authTag).base64(ciphertext)
+  secretCipher  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, domain])
+}
+
+model Subscription {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider           String // "revenuecat" | "stripe"
+  status             String // "active" | "expired" | "cancelled"
+  currentPeriodEnd   DateTime?
+  externalCustomerId String?
+  updatedAt          DateTime @updatedAt
+}
+
+model UsageQuota {
+  userId               String @id
+  user                 User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  freeApplicationsUsed Int    @default(0)
+  updatedAt            DateTime @updatedAt
+}
